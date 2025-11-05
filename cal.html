@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Clean Responsive Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --btn:#111827;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,#071427 0%, #071a2a 100%); color:#e6eef6;
+      padding:24px;
+    }
+    .calculator{
+      width:100%; max-width:420px; border-radius:16px; padding:18px; background:linear-gradient(180deg,var(--panel), #071726);
+      box-shadow: 0 8px 30px rgba(2,6,23,0.7);
+    }
+    .screen{
+      background:var(--glass); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:6px;
+      margin-bottom:12px; min-height:92px;
+    }
+    .output{font-size:1.15rem; color:var(--muted); word-wrap:break-word; min-height:20px}
+    .display{font-size:2rem; font-weight:600; text-align:right; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+    .buttons{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+    button{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.1));
+      border:1px solid rgba(255,255,255,0.04); color:inherit; padding:14px; font-size:1.05rem; border-radius:10px; cursor:pointer;
+      transition:transform .08s ease, box-shadow .08s ease;
+    }
+    button:active{transform:translateY(2px)}
+    .btn-op{background:linear-gradient(180deg, rgba(6,182,212,0.12), rgba(6,182,212,0.06)); border-color:rgba(6,182,212,0.18)}
+    .btn-equal{background:var(--accent); color:#012; font-weight:700; grid-column: span 2;}
+    .btn-zero{grid-column: span 2}
+    .muted{opacity:0.8}
+    .kbd-hint{font-size:0.78rem; color:var(--muted)}
+    .footer{display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:0.85rem; color:var(--muted)}
+    @media (max-width:420px){ .calculator{padding:12px} button{padding:12px; font-size:1rem} .display{font-size:1.6rem} }
+  </style>
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Calculator">
+    <div class="screen" aria-hidden="false">
+      <div class="output" id="expression" aria-live="polite">&nbsp;</div>
+      <div class="display" id="display" aria-live="assertive">0</div>
+    </div>
+
+    <div class="buttons">
+      <button type="button" data-action="clear" title="Clear (Esc)">C</button>
+      <button type="button" data-action="plusminus" title="Toggle sign">+/-</button>
+      <button type="button" data-action="percent" title="Percent">%</button>
+      <button type="button" data-action="backspace" title="Backspace (Backspace)">⌫</button>
+
+      <button type="button">7</button>
+      <button type="button">8</button>
+      <button type="button">9</button>
+      <button type="button" class="btn-op" data-action="operator">÷</button>
+
+      <button type="button">4</button>
+      <button type="button">5</button>
+      <button type="button">6</button>
+      <button type="button" class="btn-op" data-action="operator">×</button>
+
+      <button type="button">1</button>
+      <button type="button">2</button>
+      <button type="button">3</button>
+      <button type="button" class="btn-op" data-action="operator">-</button>
+
+      <button type="button" class="btn-zero">0</button>
+      <button type="button">.</button>
+      <button type="button" class="btn-equal" data-action="equals">=</button>
+    </div>
+
+    <div class="footer">
+      <div class="kbd-hint">Type numbers and operators. Enter = evaluate.</div>
+      <div class="muted">Made for Amar — responsive & accessible</div>
+    </div>
+  </main>
+
+  <script>
+    (function(){
+      const display = document.getElementById('display');
+      const expEl = document.getElementById('expression');
+      const buttons = document.querySelectorAll('button');
+
+      let current = '0';
+      let expression = '';
+      let lastWasOp = false;
+
+      function update(){
+        display.textContent = current;
+        expEl.textContent = expression || '\u00A0';
+      }
+
+      function pushDigit(d){
+        if(lastWasOp){ current = d; lastWasOp = false; }
+        else if(current === '0' && d !== '.') current = d;
+        else if(current.includes('.') && d === '.') return;
+        else current = current + d;
+        update();
+      }
+
+      function pushOperator(op){
+        if(lastWasOp){
+          // replace last operator
+          expression = expression.slice(0, -1) + op;
+        } else {
+          expression = (expression || '') + current + op;
+        }
+        lastWasOp = true;
+        update();
+      }
+
+      function evaluate(){
+        if(!expression && !current) return;
+        // build a safe string: replace display symbols and append current
+        let expr = expression + current;
+        expr = expr.replace(/×/g,'*').replace(/÷/g,'/');
+
+        // Disallow anything but digits, operators, parentheses and dot
+        if(!/^[-+()0-9*/. %]+$/.test(expr)){
+          current = 'Error'; expression = '';
+          update(); return;
+        }
+
+        try{
+          // handle percent tokens like '50%' -> (50/100)
+          expr = expr.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+          // evaluate using Function constructor (limited but OK for client-side calculator)
+          const result = Function('return ('+expr+')')();
+          current = String(Number.isFinite(result) ? +(+result).toPrecision(12) : 'Error');
+          expression = '';
+          lastWasOp = false;
+        }catch(e){ current = 'Error'; expression = '' }
+        update();
+      }
+
+      function clearAll(){ current='0'; expression=''; lastWasOp=false; update(); }
+      function backspace(){ if(current.length>1){ current = current.slice(0,-1)} else current='0'; update(); }
+      function toggleSign(){ if(current==='0') return; current = current.startsWith('-') ? current.slice(1) : '-' + current; update(); }
+      function percent(){ // convert current to percent (divide by 100)
+        const num = parseFloat(current || '0');
+        current = String((num/100)); update(); }
+
+      buttons.forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const a = btn.getAttribute('data-action');
+          const txt = btn.textContent.trim();
+          if(!a){ // digit or dot
+            if(/[0-9.]/.test(txt)) pushDigit(txt);
+          } else {
+            switch(a){
+              case 'clear': clearAll(); break;
+              case 'backspace': backspace(); break;
+              case 'operator': pushOperator(txt); break;
+              case 'equals': evaluate(); break;
+              case 'plusminus': toggleSign(); break;
+              case 'percent': percent(); break;
+            }
+          }
+        })
+      })
+
+      // keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if(e.key >= '0' && e.key <= '9'){ pushDigit(e.key); e.preventDefault(); }
+        else if(e.key === '.') { pushDigit('.'); e.preventDefault(); }
+        else if(e.key === 'Enter' || e.key === '='){ evaluate(); e.preventDefault(); }
+        else if(e.key === 'Backspace'){ backspace(); e.preventDefault(); }
+        else if(e.key === 'Escape'){ clearAll(); e.preventDefault(); }
+        else if(['+','-','/','*'].includes(e.key)){ const map = {'/':'÷','*':'×'}; const symbol = map[e.key]||e.key; pushOperator(symbol); e.preventDefault(); }
+        else if(e.key === '%'){ percent(); e.preventDefault(); }
+      })
+
+      // init
+      update();
+
+      // accessibility: focus outline when using keyboard
+      document.body.addEventListener('mousedown', ()=> document.body.classList.remove('using-keyboard'));
+      document.body.addEventListener('keydown', ()=> document.body.classList.add('using-keyboard'));
+
+    })();
+  </script>
+</body>
+</html>
